@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>מסירת חולצות</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Karantina:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one narrow column for phones. Sticky top bar with sync state and progress,
+   tabs per shirt type, then one card per person with a big toggle per item. */
+:root {
+  --bg: #eceef1;
+  --surface: #ffffff;
+  --ink: #12161c;
+  --muted: #586271;
+  --line: #cfd5dd;
+  --accent: #1d3bd8;
+  --accent-ink: #ffffff;
+  --done: #17734a;
+  --done-bg: #e3f4ea;
+  --warn: #b3261e;
+  --flag: #ffd23f;
+  --display: "Karantina", "Assistant", "Arial Hebrew", Arial, sans-serif;
+  --body: "Assistant", "Arial Hebrew", "Segoe UI", Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --surface: #191d24; --ink: #eef1f5; --muted: #9ba5b3; --line: #2d343f;
+    --accent: #8ea2ff; --accent-ink: #0a1030; --done: #62d49c; --done-bg: #16301f; --warn: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #191d24; --ink: #eef1f5; --muted: #9ba5b3; --line: #2d343f;
+  --accent: #8ea2ff; --accent-ink: #0a1030; --done: #62d49c; --done-bg: #16301f; --warn: #ff8a80;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 17px; line-height: 1.45; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 14px 80px; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0 8px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+h1 { font-family: var(--display); font-size: 2.3rem; line-height: 1; margin: 0; }
+.sync { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--done); }
+.sync.is-busy .dot { background: var(--flag); }
+.sync.is-down .dot { background: var(--warn); }
+.sync.is-down { color: var(--warn); }
+.progress { display: flex; align-items: center; gap: 10px; }
+.bar { flex: 1; height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--done); transition: width 0.3s; }
+.progress b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.tab { flex: none; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+.tab small { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; margin-inline-start: 4px; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab[aria-selected="true"] small { color: inherit; opacity: 0.8; }
+
+.tools { display: flex; gap: 8px; align-items: center; }
+.search { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.92rem; white-space: nowrap; cursor: pointer; }
+.toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+/* list */
+.list { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+.person { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.person.all-done { border-color: var(--done); }
+.p-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.p-name { font-weight: 700; font-size: 1.1rem; }
+.p-meta { color: var(--muted); font-size: 0.88rem; display: flex; gap: 10px; flex-wrap: wrap; }
+.p-meta a { color: inherit; }
+.item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding-top: 8px; border-top: 1px dashed var(--line); }
+.it-main { min-width: 0; }
+.it-what { font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.it-size { display: inline-block; min-width: 2.4em; text-align: center; font-weight: 700; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 5px; }
+.it-qty { font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.it-info { font-size: 0.82rem; color: var(--done); font-weight: 600; }
+.mark { min-width: 112px; min-height: 48px; border-radius: 10px; border: 2px solid var(--ink); background: var(--surface); font-weight: 700; cursor: pointer; }
+.mark.is-done { background: var(--done); border-color: var(--done); color: #fff; }
+.mark.is-pending { opacity: 0.65; }
+.item.done .it-what { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--muted); }
+.all-btn { align-self: flex-start; background: none; border: 0; color: var(--accent); font-weight: 700; padding: 4px 0; cursor: pointer; text-decoration: underline; }
+.empty { text-align: center; color: var(--muted); padding: 30px 0; }
+
+/* login / messages */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.field input { min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); font-weight: 400; }
+.btn { min-height: 48px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 700; cursor: pointer; }
+.btn[disabled] { opacity: 0.6; }
+.err { color: var(--warn); font-weight: 600; margin: 0; }
+.muted { color: var(--muted); margin: 0; }
+.linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.85rem; padding: 0; }
+.toast { position: fixed; inset-inline: 14px; bottom: 16px; z-index: 9; max-width: 560px; margin: 0 auto; background: var(--warn); color: #fff; font-weight: 600; padding: 12px 14px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="setup" class="card" hidden>
+    <h1>מסירת חולצות</h1>
+    <p class="muted">הדף עוד לא מחובר לטבלת ההזמנות. צריך להכניס את כתובת הסקריפט בקובץ <code>config.js</code> בשורה <code>DELIVERY_API_URL</code>.</p>
+  </section>
+
+  <form id="login" class="card" hidden novalidate>
+    <h1>מסירת חולצות</h1>
+    <p class="muted">הקוד נמצא אצל מי שמארגן את המסירות.</p>
+    <label class="field" for="pin">קוד מסירות
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" required>
+    </label>
+    <label class="field" for="who">השם שלך (יירשם ליד כל מסירה)
+      <input id="who" type="text" autocomplete="given-name" maxlength="40">
+    </label>
+    <p class="err" id="loginErr" role="alert" hidden></p>
+    <button class="btn" id="loginBtn" type="submit">כניסה</button>
+  </form>
+
+  <main id="app" hidden>
+    <div class="top">
+      <div class="top-row">
+        <h1>מסירת חולצות</h1>
+        <span class="sync" id="sync" aria-live="polite"><span class="dot"></span><span id="syncText">מתחבר…</span></span>
+      </div>
+      <div class="progress">
+        <div class="bar" aria-hidden="true"><i id="barFill"></i></div>
+        <b id="progressText">0 / 0 נמסרו</b>
+      </div>
+      <div class="tabs" id="tabs" role="tablist" aria-label="סוג חולצה"></div>
+      <div class="tools">
+        <input class="search" id="search" type="search" placeholder="חיפוש שם, טלפון או מספר הזמנה" aria-label="חיפוש">
+        <label class="toggle"><input type="checkbox" id="onlyOpen">רק מה שלא נמסר</label>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+    <p class="muted" style="margin-top:20px">מחובר/ת בתור <b id="whoLabel"></b> · <button class="linkbtn" id="logout" type="button">התנתקות</button></p>
+  </main>
+</div>
+<div class="toast" id="toast" role="alert" hidden></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var API = String(window.DELIVERY_API_URL || '').trim();
+  var POLL_MS = 5000;
+  var state = { rows: [], tab: '', search: '', onlyOpen: false, pin: '', who: '', lastSync: 0, failing: false };
+  var pending = {};          // key -> desired done state, until the sheet confirms it
+  var timer = null, inFlight = false;
+
+  function $(id) { return document.getElementById(id); }
+  function h(tag, props, kids) {
+    var n = document.createElement(tag), k;
+    if (props) for (k in props) {
+      if (k === 'class') n.className = props[k];
+      else if (k === 'text') n.textContent = props[k];
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), props[k]);
+      else if (props[k] != null && props[k] !== false) n.setAttribute(k, props[k] === true ? '' : props[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+
+  function call(body) {
+    body.pin = state.pin;
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error('שגיאת שרת ' + r.status); return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok) { var e = new Error((res && res.error) || 'תשובה לא צפויה'); e.code = res && res.code; throw e; }
+        return res;
+      });
+  }
+
+  /* ---------- sync ---------- */
+  function setSync(kind, text) {
+    $('sync').className = 'sync' + (kind ? ' is-' + kind : '');
+    $('syncText').textContent = text;
+  }
+  function ago() {
+    if (!state.lastSync) return 'מתחבר…';
+    var s = Math.round((Date.now() - state.lastSync) / 1000);
+    return s < 8 ? 'מעודכן' : 'עודכן לפני ' + s + ' שנ׳';
+  }
+  function refresh() {
+    if (inFlight) return Promise.resolve();
+    inFlight = true;
+    return call({ action: 'deliveries' }).then(function (res) {
+      state.rows = res.rows || [];
+      state.lastSync = Date.now();
+      state.failing = false;
+      // drop pending marks the sheet has caught up with
+      state.rows.forEach(function (r) { if (r.k in pending && pending[r.k] === r.done) delete pending[r.k]; });
+      setSync('', ago());
+      render();
+    }, function (err) {
+      if (err.code === 'pin') { logout(err.message); return; }
+      state.failing = true;
+      setSync('down', 'אין חיבור לטבלה');
+    }).then(function () { inFlight = false; });
+  }
+  function startPolling() {
+    stopPolling();
+    refresh();
+    timer = setInterval(function () {
+      if (document.visibilityState === 'visible') refresh();
+      if (!state.failing && state.lastSync) setSync('', ago());
+    }, POLL_MS);
+  }
+  function stopPolling() { if (timer) clearInterval(timer); timer = null; }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && state.pin) refresh(); });
+
+  /* ---------- marking ---------- */
+  function isDone(r) { return r.k in pending ? pending[r.k] : r.done; }
+  function mark(rows, done) {
+    rows.forEach(function (r) { pending[r.k] = done; });
+    render();
+    setSync('busy', 'שומר…');
+    rows.reduce(function (p, r) {
+      return p.then(function () {
+        return call({ action: 'deliver', r: r.r, k: r.k, done: done, by: state.who }).then(function (res) {
+          r.done = res.done; r.info = res.info; r.r = res.r;
+        }, function (err) {
+          delete pending[r.k];
+          if (err.code === 'pin') { logout(err.message); throw err; }
+          toast('לא נשמר: ' + r.name + ', ' + r.print + ' ' + r.size + '. ' + err.message);
+        });
+      });
+    }, Promise.resolve()).then(function () { render(); return refresh(); }, function () {});
+  }
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.tid);
+    toast.tid = setTimeout(function () { t.hidden = true; }, 6000);
+  }
+
+  /* ---------- render ---------- */
+  function shirtTypes() {
+    var seen = [];
+    state.rows.forEach(function (r) { var s = r.shirt || 'ללא סוג'; if (seen.indexOf(s) < 0) seen.push(s); });
+    return seen;
+  }
+  function count(rows) {
+    var total = 0, done = 0;
+    rows.forEach(function (r) { total += r.qty; if (isDone(r)) done += r.qty; });
+    return { total: total, done: done };
+  }
+  function render() {
+    var types = shirtTypes();
+    if (types.indexOf(state.tab) < 0) state.tab = types[0] || '';
+
+    var all = count(state.rows);
+    $('progressText').textContent = all.done + ' / ' + all.total + ' נמסרו';
+    $('barFill').style.width = (all.total ? Math.round(all.done / all.total * 100) : 0) + '%';
+
+    var tabs = $('tabs');
+    tabs.innerHTML = '';
+    types.forEach(function (t) {
+      var c = count(state.rows.filter(function (r) { return (r.shirt || 'ללא סוג') === t; }));
+      tabs.appendChild(h('button', {
+        type: 'button', class: 'tab', role: 'tab', 'aria-selected': t === state.tab ? 'true' : 'false',
+        onclick: function () { state.tab = t; render(); }
+      }, [t, h('small', { text: c.done + '/' + c.total })]));
+    });
+
+    var q = state.search.trim().toLowerCase();
+    var rows = state.rows.filter(function (r) {
+      if ((r.shirt || 'ללא סוג') !== state.tab) return false;
+      if (q && (r.name + ' ' + r.phone + ' ' + r.id).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+
+    // one card per person (name + phone), sorted by name
+    var people = {}, order = [];
+    rows.forEach(function (r) {
+      var key = r.name.trim() + '|' + r.phone.trim();
+      if (!people[key]) { people[key] = { name: r.name, phone: r.phone, ids: [], items: [] }; order.push(key); }
+      if (people[key].ids.indexOf(r.id) < 0) people[key].ids.push(r.id);
+      people[key].items.push(r);
+    });
+    order.sort(function (a, b) { return people[a].name.localeCompare(people[b].name, 'he'); });
+    if (state.onlyOpen) order = order.filter(function (k) { return people[k].items.some(function (r) { return !isDone(r); }); });
+
+    var list = $('list');
+    list.innerHTML = '';
+    if (!order.length) {
+      list.appendChild(h('p', { class: 'empty', text: !state.rows.length ? 'טוען…' : (q ? 'לא נמצאו תוצאות' : 'הכל נמסר בלשונית הזו') }));
+      return;
+    }
+    order.forEach(function (k) {
+      var p = people[k];
+      var open = p.items.filter(function (r) { return !isDone(r); });
+      var tel = p.phone.replace(/[^\d+]/g, '');
+      list.appendChild(h('article', { class: 'person' + (open.length ? '' : ' all-done') }, [
+        h('div', { class: 'p-head' }, [
+          h('span', { class: 'p-name', text: p.name }),
+          h('span', { class: 'p-meta' }, [
+            tel ? h('a', { href: 'tel:' + tel, dir: 'ltr', text: p.phone }) : null,
+            h('span', { dir: 'ltr', text: p.ids.join(', ') })
+          ])
+        ])
+      ].concat(p.items.map(function (r) {
+        var done = isDone(r), wait = r.k in pending;
+        return h('div', { class: 'item' + (done ? ' done' : '') }, [
+          h('div', { class: 'it-main' }, [
+            h('div', { class: 'it-what' }, [
+              h('span', { class: 'it-size', dir: 'ltr', text: r.size }),
+              h('span', { text: r.print }),
+              r.qty > 1 ? h('span', { class: 'it-qty', dir: 'ltr', text: '×' + r.qty }) : null
+            ]),
+            done && r.info && !wait ? h('div', { class: 'it-info', text: 'נמסרה · ' + r.info }) : null
+          ]),
+          h('button', {
+            type: 'button', class: 'mark' + (done ? ' is-done' : '') + (wait ? ' is-pending' : ''),
+            'aria-pressed': done ? 'true' : 'false',
+            'aria-label': (done ? 'ביטול מסירה: ' : 'סימון כנמסרה: ') + p.name + ', ' + r.print + ' ' + r.size,
+            onclick: function () {
+              if (done && !confirmUndo(p.name)) return;
+              mark([r], !done);
+            }
+          }, [done ? '✓ נמסרה' : 'נמסרה'])
+        ]);
+      })).concat(open.length > 1 ? [h('button', {
+        type: 'button', class: 'all-btn', text: 'סימון כל ' + open.length + ' הפריטים כנמסרו',
+        onclick: function () { mark(open, true); }
+      })] : [])));
+    });
+  }
+  // undo needs a second tap within 3 seconds, so a stray tap does not erase a delivery
+  var undoArm = '';
+  function confirmUndo(name) {
+    if (undoArm === name) { undoArm = ''; return true; }
+    undoArm = name;
+    toast('לחצו שוב תוך 3 שניות כדי לבטל את המסירה של ' + name);
+    setTimeout(function () { if (undoArm === name) undoArm = ''; }, 3000);
+    return false;
+  }
+
+  /* ---------- login ---------- */
+  function showApp() {
+    $('login').hidden = true; $('app').hidden = false;
+    $('whoLabel').textContent = state.who || 'ללא שם';
+    render();
+    startPolling();
+  }
+  function logout(msg) {
+    stopPolling();
+    state.pin = ''; state.rows = []; pending = {};
+    store('deliveryPin', null);
+    $('app').hidden = true; $('login').hidden = false;
+    $('loginErr').textContent = msg || ''; $('loginErr').hidden = !msg;
+    $('pin').value = ''; $('pin').focus();
+  }
+  $('login').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pin = $('pin').value.trim(), who = $('who').value.trim();
+    if (!pin) { $('loginErr').textContent = 'צריך להקליד את הקוד.'; $('loginErr').hidden = false; return; }
+    state.pin = pin; state.who = who;
+    $('loginBtn').disabled = true; $('loginErr').hidden = true;
+    call({ action: 'deliveries' }).then(function (res) {
+      store('deliveryPin', pin); store('deliveryWho', who);
+      state.rows = res.rows || []; state.lastSync = Date.now();
+      showApp();
+    }, function (err) {
+      state.pin = '';
+      $('loginErr').textContent = err.code === 'pin' ? err.message : 'אין חיבור לטבלה. בדקו את החיבור ונסו שוב.';
+      $('loginErr').hidden = false;
+    }).then(function () { $('loginBtn').disabled = false; });
+  });
+  $('logout').addEventListener('click', function () { logout(''); });
+  $('search').addEventListener('input', function () { state.search = this.value; render(); });
+  $('onlyOpen').addEventListener('change', function () { state.onlyOpen = this.checked; render(); });
+
+  /* ---------- boot ---------- */
+  if (!/^https:\/\/script\.google\.com\//.test(API)) { $('setup').hidden = false; return; }
+  $('who').value = state.who = load('deliveryWho');
+  state.pin = load('deliveryPin');
+  if (state.pin) showApp(); else { $('login').hidden = false; }
+})();
+</script>
+</body>
+</html>
