@@ -1,6 +1,6 @@
 // כתובת ה-Web App של Google Apps Script שכותב את ההזמנות לגיליון (מסתיימת ב-/exec).
 // כל עוד השורה ריקה, האתר מציג הודעת "בהקמה" ולא שולח הזמנות.
-window.SHIRTS_API_URL = 'https://script.google.com/macros/s/AKfycbzXIKwl4tuq5qU5VNWqmFRKa-afeh6EisyhKGtPMflx3RK4SroRtwm99Wxz4JnF59zZXw/exec';
+window.SHIRTS_API_URL = 'https://script.google.com/macros/s/AKfycbxlmx6l31TiIqBTJOdcpuowjuCahHWJ7BcuRo7yODiFoQR1tW1I3DNPYLzq-pzt6zOI/exec';
 
 // מועד סגירת ההזמנות לבאנר הטיימר בראש העמוד (תצוגה בלבד, ההזמנות לא נחסמות אחריו).
 // אחרי המועד הבאנר נעלם. כדי להסתיר את הבאנר מיד, משאירים ריק: ''
