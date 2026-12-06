@@ -37,6 +37,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('חולצות')
     .addItem('הקמת הלשוניות', 'setup')
+    .addItem('טלגרם: חיבור ושליחת הודעת בדיקה', 'telegramTest')
     .addToUi();
 }
 
@@ -205,7 +206,127 @@ function submitOrder(order) {
     lock.releaseLock();
   }
 
+  // התראה בטלגרם. תקלה כאן לא מבטלת את ההזמנה, שכבר נשמרה
+  try {
+    notifyOrder_(orderId, name, phone, rows, total);
+  } catch (err) {
+    console.warn('telegram: ' + ((err && err.message) || err));
+  }
+
   return { orderId: orderId, total: total };
+}
+
+/* ---------------- טלגרם ---------------- */
+// שורות בלשונית "הגדרות": "טלגרם טוקן" (מ-@BotFather) ו"טלגרם צ׳אט" (מתמלא לבד).
+
+const TG = { token: 'טלגרם טוקן', chat: 'טלגרם צ׳אט' };
+
+function settingRow_(key) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TABS.settings);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    if (String(vals[i][0] || '').trim() === key) return { sh: sh, row: i + 2, value: String(vals[i][1] == null ? '' : vals[i][1]).trim() };
+  }
+  return null;
+}
+
+function setSetting_(key, value) {
+  const found = settingRow_(key);
+  const sh = found ? found.sh : SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TABS.settings);
+  if (!sh) return;
+  if (found) sh.getRange(found.row, 2).setValue(value);
+  else sh.appendRow([key, value]);
+}
+
+function tgCall_(token, method, payload) {
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify(payload || {}), muteHttpExceptions: true
+  });
+  const body = JSON.parse(res.getContentText() || '{}');
+  if (!body.ok) throw new Error('Telegram ' + method + ': ' + (body.description || res.getResponseCode()));
+  return body.result;
+}
+
+/** מחזיר את מזהי הצ׳אט. אם עוד לא נשמרו, מחפש מי שלח לאחרונה הודעה לבוט ושומר אותו */
+function tgChats_(token) {
+  const saved = ((settingRow_(TG.chat) || {}).value || '').replace(/'/g, '');
+  if (saved) return saved.split(/[,\s]+/).filter(String);
+  const updates = tgCall_(token, 'getUpdates', { allowed_updates: ['message', 'my_chat_member'] });
+  const ids = [];
+  updates.forEach(function (u) {
+    const chat = (u.message && u.message.chat) || (u.my_chat_member && u.my_chat_member.chat);
+    if (chat && ids.indexOf(String(chat.id)) < 0) ids.push(String(chat.id));
+  });
+  if (!ids.length) return [];
+  const id = ids[ids.length - 1];
+  setSetting_(TG.chat, "'" + id);     // כטקסט, כדי שמזהה של קבוצה (מינוס) לא יהפוך למספר
+  return [id];
+}
+
+function tgSend_(text) {
+  const token = ((settingRow_(TG.token) || {}).value || '').replace(/\s/g, '');
+  if (!token) return 0;
+  const chats = tgChats_(token);
+  chats.forEach(function (id) {
+    tgCall_(token, 'sendMessage', { chat_id: id, text: text, parse_mode: 'HTML', disable_web_page_preview: true });
+  });
+  return chats.length;
+}
+
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function money_(n) {
+  return '₪' + Math.round(Number(n) || 0).toLocaleString('en-US');
+}
+
+/** סיכום מצטבר של כל ההזמנות בגיליון: מספר הזמנות, חולצות וסכום */
+function orderTotals_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TABS.orders);
+  const out = { orders: 0, shirts: 0, sum: 0 };
+  if (!sh || sh.getLastRow() < 2) return out;
+  const ids = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, 11).getValues().forEach(function (r) {
+    if (!String(r[1]).trim()) return;
+    ids[String(r[1])] = true;
+    out.shirts += Number(r[8]) || 0;
+    out.sum += Number(r[10]) || 0;
+  });
+  out.orders = Object.keys(ids).length;
+  return out;
+}
+
+function notifyOrder_(orderId, name, phone, rows, total) {
+  if (!((settingRow_(TG.token) || {}).value)) return;
+  const t = orderTotals_();
+  const lines = rows.map(function (r) {
+    return '• ' + esc_(r[5]) + ' · ' + esc_(r[6]) + ' · ' + esc_(r[7]) + (Number(r[8]) > 1 ? ' ×' + r[8] : '') + ' · ' + money_(r[10]);
+  });
+  tgSend_([
+    '🛒 <b>הזמנה חדשה ' + esc_(orderId) + '</b>',
+    esc_(String(name).replace(/^'/, '')) + ' · ' + esc_(String(phone).replace(/^'/, '')),
+    '',
+    lines.join('\n'),
+    '<b>סה״כ: ' + money_(total) + '</b>',
+    '',
+    'עד עכשיו: ' + t.orders + ' הזמנות · ' + t.shirts + ' פריטים · ' + money_(t.sum)
+  ].join('\n'));
+}
+
+/** מהתפריט: מחבר את הצ׳אט ושולח הודעת בדיקה */
+function telegramTest() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const token = ((settingRow_(TG.token) || {}).value || '');
+    if (!token) { ui.alert('קודם מדביקים את הטוקן של הבוט בלשונית "הגדרות", בשורה "' + TG.token + '".'); return; }
+    const t = orderTotals_();
+    const n = tgSend_('✅ החיבור לטלגרם עובד.\nעד עכשיו: ' + t.orders + ' הזמנות · ' + t.shirts + ' פריטים · ' + money_(t.sum));
+    ui.alert(n ? 'נשלחה הודעת בדיקה לטלגרם.' : 'לא נמצא צ׳אט. שלחו הודעה כלשהי לבוט בטלגרם (או הוסיפו אותו לקבוצה וכתבו שם משהו), ונסו שוב.');
+  } catch (err) {
+    ui.alert('החיבור לטלגרם נכשל: ' + ((err && err.message) || err));
+  }
 }
 
 /* ---------------- מסירות ---------------- */
@@ -390,8 +511,12 @@ function ensureTabs_(ss) {
     ['פתוח להזמנות', 'כן'],
     ['הודעת סגירה', DEFAULT_CLOSED],
     ['באנר עליון', DEFAULT_BANNER],
-    ['הודעה לפני תשלום', DEFAULT_NOTICE]
+    ['הודעה לפני תשלום', DEFAULT_NOTICE],
+    ['טלגרם טוקן', ''],
+    ['טלגרם צ׳אט', '']
   ], function (sh) {
+    sh.getRange('B9').setNote('הטוקן של הבוט מ-@BotFather. ריק = בלי התראות.');
+    sh.getRange('B10').setNote('מתמלא לבד: שולחים הודעה כלשהי לבוט (או מוסיפים אותו לקבוצה), והמזהה נשמר בהזמנה הבאה או בתפריט חולצות ← טלגרם. אפשר כמה מזהים מופרדים בפסיק.');
     sh.getRange('B4').setNote('מדביקים כאן את קישור הפייבוקס. עד שיש קישור, החנות מציגה "ההזמנות ייפתחו בקרוב".');
     sh.getRange('B7').setNote('טקסט בראש העמוד. ריק = בלי באנר.');
     sh.getRange('B8').setNote('מוצג מעל כפתור התשלום ובחלון אישור לפני שליחת ההזמנה. ריק = בלי הודעה.');
