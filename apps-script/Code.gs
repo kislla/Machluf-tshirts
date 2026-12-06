@@ -25,6 +25,10 @@ const DEFAULT_INTRO = 'בוחרים פרינט, סוג חולצה ומידה, מ
 const DEFAULT_CLOSED = 'ההזמנות נסגרו. תודה לכל מי שהזמין.';
 const IMMODEST_NOTE = 'שימו לב: הפרינט הזה אינו צנוע ולכן מוצג מטושטש. לחיצה על התמונה תציג אותו בתצוגה מקדימה.';
 const SAMPLE_SIZES = 'S, M, L, XL, XXL';
+const TEE_SIZES = 'S, M, L, XL, XXL, XXXL';
+const DEFAULT_BANNER = 'לאור הביקוש, החנות נפתחה שוב לזמן מוגבל עבור מי שלא הספיק להזמין.';
+const DEFAULT_NOTICE = 'זו הזמנה לרשימת המתנה: היא תצא להדפסה רק אם נגיע לכמות המינימלית שהמדפיס דורש. אם לא נגיע למינימום, התשלום יוחזר.\n' +
+  'איסוף: בפתח תקווה, או באירוע הגדודי ב-23.12 ביד בנימין.';
 const MAX_ITEMS = 30;
 const MAX_QTY = 20;
 
@@ -127,6 +131,8 @@ function getConfig() {
     title: String(settings['כותרת'] || DEFAULT_TITLE),
     intro: String(settings['טקסט פתיחה'] || DEFAULT_INTRO),
     payboxUrl: payboxUrl_(settings['קישור פייבוקס']),
+    banner: String(settings['באנר עליון'] || '').trim(),
+    submitNotice: String(settings['הודעה לפני תשלום'] || '').trim(),
     open: yes_(settings['פתוח להזמנות'], true),
     closedText: String(settings['הודעת סגירה'] || DEFAULT_CLOSED),
     prints: prints,
@@ -138,6 +144,7 @@ function getConfig() {
 function submitOrder(order) {
   const cfg = getConfig();
   if (!cfg.open) throw new Error('ההזמנות סגורות כרגע');
+  if (!cfg.payboxUrl) throw new Error('ההזמנות עוד לא נפתחו');
   if (!order || typeof order !== 'object') throw new Error('ההזמנה ריקה');
 
   const name = clean_(order.name, 80);
@@ -322,10 +329,10 @@ function cellText_(s) {
   return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
 }
 
-/** רק קישור של פייבוקס יוצג באתר ככפתור תשלום */
+/** רק קישור של פייבוקס יוצג באתר ככפתור תשלום. בלי קישור תקין החנות נשארת סגורה */
 function payboxUrl_(v) {
   const s = String(v || '').trim();
-  return /^https:\/\/([\w-]+\.)*payboxapp\.com\/[^\s"'<>]*$/i.test(s) ? s : DEFAULT_PAYBOX;
+  return /^https:\/\/([\w-]+\.)*payboxapp\.com\/[^\s"'<>]*$/i.test(s) ? s : '';
 }
 
 /** מחיר לצירוף של פרינט וסוג חולצה: מחיר מיוחד מלשונית "תמונות" אם הוגדר, אחרת המחיר של סוג החולצה */
@@ -373,16 +380,23 @@ function ensureTabs_(ss) {
 
   tab_(ss, TABS.shirts, ['סוג חולצה', 'מחיר', 'מידות', 'פעיל'], [
     ['אוברסייז', 70, SAMPLE_SIZES, 'כן'],
-    ['טי רגילה', 50, SAMPLE_SIZES, 'כן']
+    ['טי רגילה', 50, TEE_SIZES, 'כן']
   ]);
 
   tab_(ss, TABS.settings, ['הגדרה', 'ערך'], [
     ['כותרת', DEFAULT_TITLE],
     ['טקסט פתיחה', DEFAULT_INTRO],
-    ['קישור פייבוקס', DEFAULT_PAYBOX],
+    ['קישור פייבוקס', ''],
     ['פתוח להזמנות', 'כן'],
-    ['הודעת סגירה', DEFAULT_CLOSED]
-  ]);
+    ['הודעת סגירה', DEFAULT_CLOSED],
+    ['באנר עליון', DEFAULT_BANNER],
+    ['הודעה לפני תשלום', DEFAULT_NOTICE]
+  ], function (sh) {
+    sh.getRange('B4').setNote('מדביקים כאן את קישור הפייבוקס. עד שיש קישור, החנות מציגה "ההזמנות ייפתחו בקרוב".');
+    sh.getRange('B7').setNote('טקסט בראש העמוד. ריק = בלי באנר.');
+    sh.getRange('B8').setNote('מוצג מעל כפתור התשלום ובחלון אישור לפני שליחת ההזמנה. ריק = בלי הודעה.');
+    sh.setColumnWidth(2, 520);
+  });
 }
 
 function tab_(ss, name, headers, rows, after) {
